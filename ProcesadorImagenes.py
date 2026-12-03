@@ -102,6 +102,16 @@ class App(ctk.CTk):
         )
         self.btn_canny.grid(row=2, column=1, pady=(15, 0))
 
+        self.btn_sobel = ctk.CTkButton(
+            self.frame_buttons,
+            text="Filtro Sobel",
+            command=self.aplicar_filtro_sobel,
+            width=240,
+            height=50,
+            font=ctk.CTkFont(family="Arial", size=24, weight="bold")
+        )
+        self.btn_sobel.grid(row=2, column=0, sticky="w", pady=(15, 0))
+
         # 2. CONTENEDOR PARA LA IMAGEN (Toma todo el espacio libre arriba)
         self.lbl_imagen = ctk.CTkLabel(
             self, 
@@ -192,6 +202,17 @@ class App(ctk.CTk):
         resultado = np.stack((bordes, bordes, bordes), axis=-1)
         self.mostrar_imagen(Image.fromarray(resultado, mode="RGB"))
 
+    def aplicar_filtro_sobel(self):
+        """Muestra la magnitud del gradiente Sobel en escala de grises."""
+        if self.img_actual is None:
+            return
+
+        gris = np.asarray(self.img_actual.convert("L"), dtype=np.float32)
+        gradiente_x, gradiente_y = self.calcular_gradientes_sobel(gris)
+        magnitud = np.hypot(gradiente_x, gradiente_y)
+        bordes = np.clip(magnitud, 0, 255).astype(np.uint8)
+        self.mostrar_imagen(Image.fromarray(bordes))
+
     def aplicar_filtro_canny(self):
         """Detecta bordes con el algoritmo de Canny y los muestra en blanco y negro."""
         if self.img_actual is None:
@@ -218,20 +239,7 @@ class App(ctk.CTk):
         ) / 16.0
         suavizada = self.aplicar_convolucion(gris, kernel_gauss)
 
-        kernel_sobel_x = np.array(
-            [[-1, 0, 1],
-             [-2, 0, 2],
-             [-1, 0, 1]],
-            dtype=np.float32
-        )
-        kernel_sobel_y = np.array(
-            [[-1, -2, -1],
-             [0, 0, 0],
-             [1, 2, 1]],
-            dtype=np.float32
-        )
-        gradiente_x = self.aplicar_convolucion(suavizada, kernel_sobel_x)
-        gradiente_y = self.aplicar_convolucion(suavizada, kernel_sobel_y)
+        gradiente_x, gradiente_y = self.calcular_gradientes_sobel(suavizada)
         magnitud = np.hypot(gradiente_x, gradiente_y)
         if magnitud.max() > 0:
             magnitud = magnitud * (255.0 / magnitud.max())
@@ -239,6 +247,18 @@ class App(ctk.CTk):
 
         bordes_delgados = self.suprimir_no_maximos(magnitud, direccion)
         return self.aplicar_histeresis(bordes_delgados, umbral_bajo, umbral_alto)
+
+    def calcular_gradientes_sobel(self, gris):
+        """Calcula los cambios de intensidad en los ejes horizontal y vertical."""
+        kernel_sobel_x = np.array(
+            [[-1, 0, 1],
+             [-2, 0, 2],
+             [-1, 0, 1]],
+            dtype=np.float32
+        )
+        gradiente_x = self.aplicar_convolucion(gris, kernel_sobel_x)
+        gradiente_y = self.aplicar_convolucion(gris, kernel_sobel_x.T)
+        return gradiente_x, gradiente_y
 
     @staticmethod
     def suprimir_no_maximos(magnitud, direccion):
